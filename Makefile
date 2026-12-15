@@ -109,14 +109,11 @@ _%: %.o $(ULIB) $U/user.ld
 	$(OBJDUMP) -S $@ > $*.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $*.sym
 
-
-# Added the uthread rule in the makefile
-$U/_uthread: $U/uthread.o $U/uthread_switch.o $(ULIB)
+# uthread: links uthread.c with the assembly context switch
+$U/_uthread: $U/uthread.o $U/uthread_switch.o $(ULIB) $U/user.ld
 	$(LD) $(LDFLAGS) -T $U/user.ld -o $U/_uthread $U/uthread.o $U/uthread_switch.o $(ULIB)
 	$(OBJDUMP) -S $U/_uthread > $U/uthread.asm
-	$(OBJDUMP) -t $U/_uthread | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > $U/uthread.sym
-
-
+	$(OBJDUMP) -t $U/_uthread | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/uthread.sym
 $U/usys.S : $U/usys.pl
 	perl $U/usys.pl > $U/usys.S
 

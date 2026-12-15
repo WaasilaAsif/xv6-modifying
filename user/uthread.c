@@ -2,6 +2,8 @@
 #include "kernel/stat.h"
 
 #include "user/user.h"
+
+extern void thread_switch(uint64, uint64);
 #define FREE 0
 #define RUNNING 1
 #define RUNNABLE 2
