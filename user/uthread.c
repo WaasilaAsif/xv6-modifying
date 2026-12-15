@@ -2,10 +2,10 @@
 #include "kernel/stat.h"
 
 #include "user/user.h"
-#define FREE;
-#define RUNNING;
-#define RUNNABLE;
-#define MAX_THREAD 4;    
+#define FREE 0
+#define RUNNING 1
+#define RUNNABLE 2
+#define MAX_THREAD 4    
 
 struct context
 {
@@ -23,7 +23,7 @@ struct context
     uint64 s8;
     uint64 s9;
     uint64 s10;
-    unit64 s11;
+    uint64 s11;
 
 };
 
