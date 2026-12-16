@@ -132,29 +132,133 @@ int threads_left(void)
             return 1;
     return 0;
 }
+// run with: uthread 1 | uthread 2 | uthread 3 | uthread 4
+static int my_slot(void) { return current_thread - all_thread; }
 
-// ---------- quick check that the merge works ----------
+// main waits for every other thread by yielding until they're all done
+static void run_all(void)
+{
+    while (threads_left())
+        thread_yield();
+}
+
+// test 1: interleaving + stack isolation 
 void worker(void *arg)
 {
     char name = (char)(uint64)arg;
+    int local = 0;   // lives on this thread's own stack
+    struct thread *me = current_thread;
+    int own = (char *)&local >= me->stack && (char *)&local < me->stack + STACK_SIZE;
+
+    printf("thread %c (slot %d): local var on own stack? %s\n",
+           name, my_slot(), own ? "yes" : "no");
     for (int i = 0; i < 3; i++) {
         printf("thread %c: step %d\n", name, i);
+        local++;
         thread_yield();
     }
-    printf("thread %c: done\n", name);
+    // if stacks weren't separate, other threads would have messed this up
+    printf("thread %c: done, local = %d (expected 3)\n", name, local);
+}
+
+void test_interleave(void)
+{
+    printf("test 1: interleaving\n");
+    thread_create(worker, (void *)'A');
+    thread_create(worker, (void *)'B');
+    thread_create(worker, (void *)'C');
+    run_all();
+    printf("all threads finished\n");
+}
+
+// test 2: threads finishing at different times + slot reuse
+struct job { char name; int steps; };
+struct job jobs[] = { {'A', 1}, {'B', 3}, {'C', 5}, {'D', 2} };
+
+void counted(void *arg)
+{
+    struct job *j = arg;
+    for (int i = 1; i <= j->steps; i++) {
+        printf("thread %c (slot %d): step %d of %d\n", j->name, my_slot(), i, j->steps);
+        thread_yield();
+    }
+    printf("thread %c: finished\n", j->name);
+}
+void test_completion(void)
+{
+    printf("test 2: completion\n");
+    thread_create(counted, &jobs[0]);   // A: 1 step
+    thread_create(counted, &jobs[1]);   // B: 3 steps
+    thread_create(counted, &jobs[2]);   // C: 5 steps
+
+    int made_d = 0;
+    while (threads_left()) {
+        thread_yield();
+        // once A's slot is free, reuse it for a new thread D
+        if (!made_d && all_thread[1].state == FREE) {
+            int id = thread_create(counted, &jobs[3]);
+            printf("main: slot 1 is free again, created D in slot %d\n", id);
+            made_d = 1;
+        }
+    }
+    printf("all threads finished\n");
+}
+// test 3: full table + invalid input 
+void quick(void *arg)
+{
+    printf("thread %d ran and finished\n", (int)(uint64)arg);
+}
+void test_limits(void)
+{
+    printf("test 3: table full + invalid input\n");
+    for (int i = 1; i <= 3; i++)
+        printf("create thread %d -> slot %d\n", i, thread_create(quick, (void *)(uint64)i));
+
+    printf("create 4th (table full) -> %d (expected -1)\n", thread_create(quick, (void *)4));
+    printf("create with NULL func   -> %d (expected -1)\n", thread_create(0, 0));
+
+    run_all();
+    printf("after all finished, create again -> slot %d (expected 1)\n",
+           thread_create(quick, (void *)5));
+    run_all();
+    printf("done\n");
+}
+// test 4: blocking limitation 
+void sleeper(void *arg)
+{
+    printf("A: calling pause(10) at tick %d\n", uptime());
+    pause(10);   // xv6 sleep syscall, blocks the WHOLE process, not just this thread
+    printf("A: woke up at tick %d\n", uptime());
+}
+void ticker(void *arg)
+{
+    for (int i = 0; i < 3; i++) {
+        printf("B: step %d at tick %d\n", i, uptime());
+        thread_yield();
+    }
+}
+void test_blocking(void)
+{
+    printf("test 4: blocking syscall\n");
+    thread_create(ticker, 0);
+    thread_create(sleeper, 0);
+    run_all();
+    printf("done (B could not run while A was paused)\n");
 }
 
 int main(int argc, char *argv[])
 {
     thread_init();
 
-    thread_create(worker, (void *)'A');
-    thread_create(worker, (void *)'B');
-    thread_create(worker, (void *)'C');
-
-    while (threads_left())
-        thread_yield();                // main waits by yielding
-
-    printf("all threads finished\n");
+    int t = (argc > 1) ? atoi(argv[1]) : 1;
+    switch (t) {
+    case 1: test_interleave(); break;
+    case 2: test_completion(); break;
+    case 3: test_limits();     break;
+    case 4: test_blocking();   break;
+    default:
+        printf("usage: uthread [1|2|3|4]\n");
+        exit(1);
+    }
     exit(0);
 }
