@@ -245,6 +245,24 @@ void test_blocking(void)
     run_all();
     printf("done (B could not run while A was paused)\n");
 }
+// test 5: timing
+void yielder(void *arg)
+{
+    int n = (int)(uint64)arg;
+    for (int i = 0; i < n; i++)
+        thread_yield();
+}
+
+void test_timing(int n)
+{
+    thread_create(yielder, (void *)(uint64)n);
+    int start = uptime();
+    for (int i = 0; i < n; i++)
+        thread_yield();
+    int end = uptime();
+    run_all();
+    printf("n=%d yields, elapsed ticks = %d\n", n, end - start);
+}
 
 int main(int argc, char *argv[])
 {
@@ -256,6 +274,7 @@ int main(int argc, char *argv[])
     case 2: test_completion(); break;
     case 3: test_limits();     break;
     case 4: test_blocking();   break;
+    case 5: test_timing(argc > 2 ? atoi(argv[2]) : 100000); break;
     default:
         printf("usage: uthread [1|2|3|4]\n");
         exit(1);
