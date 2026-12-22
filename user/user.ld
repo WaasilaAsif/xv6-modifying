@@ -5,9 +5,9 @@ SECTIONS
  . = 0x0;
  
   .text : {
+    *(.text.first)
     *(.text .text.*)
   }
-
   .rodata : {
     . = ALIGN(16);
     *(.srodata .srodata.*) /* do not need to distinguish this from .rodata */
